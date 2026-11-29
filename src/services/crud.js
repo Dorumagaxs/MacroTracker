@@ -86,6 +86,46 @@ export async function deleteFood(id) { await db.foods.delete(id); }
 export async function createSavedMeal(name, items) { const newMeal = { id: crypto.randomUUID(), name, items }; await db.meals.add(newMeal); return newMeal; }
 export async function updateSavedMeal(id, name, items) { await db.meals.update(id, { name, items }); }
 export async function deleteSavedMeal(id) { await db.meals.delete(id); }
+export async function updateFoodEntry(entryId, meal_name, foodBase, qty_consumed, date_id) {
+  const qty = Number(qty_consumed);
+  const baseServing = Number(foodBase.base_serving) || 1;
+  const ratio = qty / baseServing;
+  await db.meal_entries.update(entryId, {
+    meal_name: meal_name.trim(),
+    qty_consumed: qty,
+    serving_unit: foodBase.serving_unit,
+    calories: (Number(foodBase.calories) || 0) * ratio,
+    macros: {
+      protein: (Number(foodBase.macros?.protein) || 0) * ratio,
+      fat: (Number(foodBase.macros?.fat) || 0) * ratio,
+      carbs: (Number(foodBase.macros?.carbs) || 0) * ratio
+    }
+  });
+  await recalculateDailyTotal(date_id);
+}
+
+export async function updateCustomEntry(entryId, meal_name, calories, protein, fat, carbs, date_id) {
+  await db.meal_entries.update(entryId, {
+    meal_name: meal_name.trim(),
+    calories: Number(calories) || 0,
+    macros: {
+      protein: Number(protein) || 0,
+      fat: Number(fat) || 0,
+      carbs: Number(carbs) || 0
+    }
+  });
+  await recalculateDailyTotal(date_id);
+}
+
+export async function updateWaterEntry(entryId, amount, date_id) {
+  const val = Number(amount);
+  await db.meal_entries.update(entryId, {
+    qty_consumed: val,
+    water: val
+  });
+  await recalculateDailyTotal(date_id);
+}
+
 export async function deleteEntry(id, date_id) { await db.meal_entries.delete(id); await recalculateDailyTotal(date_id); }
 export async function resetDiary() { await db.daily_logs.clear(); await db.meal_entries.clear(); }
 export async function resetCatalog() { await db.foods.clear(); await db.meals.clear(); }
