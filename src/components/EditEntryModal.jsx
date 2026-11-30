@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import ClearableInput from './ClearableInput';
+import MealSelectorInput from './MealSelectorInput';
 import { fmt } from '../utils/formatUtils';
 
 /**
  * Modal for editing an existing food or custom entry in the diary.
  */
-export default function EditEntryModal({ entry, foodBase, mealSuggestions, onClose, onSaveFood, onSaveCustom }) {
+export default function EditEntryModal({ entry, foodBase, existingMeals = [], onClose, onSaveFood, onSaveCustom }) {
   const [mealName, setMealName] = useState(entry.meal_name || '');
   const [qty, setQty] = useState(String(entry.qty_consumed ?? ''));
   const [cal, setCal] = useState(String(entry.calories ?? ''));
@@ -69,18 +70,7 @@ export default function EditEntryModal({ entry, foodBase, mealSuggestions, onClo
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
           <div className="p-4 bg-slate-50 shrink-0 border-b border-slate-100">
             <label className="text-xs font-medium text-slate-500 ml-1">Refeição Destino</label>
-            <ClearableInput
-              list="edit-meal-names-list"
-              type="text"
-              value={mealName}
-              onChange={e => setMealName(e.target.value)}
-              className="w-full mt-1 bg-white border border-slate-200 focus:border-md-primary px-3 py-2 outline-none rounded-lg transition-colors shadow-sm"
-              placeholder="Ex: Café da Manhã"
-              required
-            />
-            <datalist id="edit-meal-names-list">
-              {mealSuggestions.map(m => <option key={m} value={m} />)}
-            </datalist>
+            <MealSelectorInput value={mealName} onChange={setMealName} existingMeals={existingMeals} />
           </div>
 
           <div className="p-4 overflow-y-auto flex-1 space-y-4">
@@ -103,12 +93,12 @@ export default function EditEntryModal({ entry, foodBase, mealSuggestions, onClo
                   </label>
                   <ClearableInput
                     type="number"
+                    label={`Quantidade Consumida (${foodBase.serving_unit})`}
                     step="any"
                     min="0.01"
                     value={qty}
                     onChange={e => setQty(e.target.value)}
                     className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2.5 outline-none rounded-t-md text-lg"
-                    autoFocus
                     required
                   />
                 </div>
@@ -119,12 +109,12 @@ export default function EditEntryModal({ entry, foodBase, mealSuggestions, onClo
                   <label className="text-xs font-medium text-slate-500 ml-1">Calorias (kcal)</label>
                   <ClearableInput
                     type="number"
+                    label="Calorias (kcal)"
                     step="any"
                     min="0"
                     value={cal}
                     onChange={e => setCal(e.target.value)}
                     className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md"
-                    autoFocus
                     required
                   />
                 </div>
@@ -133,6 +123,7 @@ export default function EditEntryModal({ entry, foodBase, mealSuggestions, onClo
                     <label className="text-xs font-medium text-slate-500 ml-1">Prot (g)</label>
                     <ClearableInput
                       type="number"
+                      label="Proteínas (g)"
                       step="any"
                       min="0"
                       value={prot}
@@ -144,6 +135,7 @@ export default function EditEntryModal({ entry, foodBase, mealSuggestions, onClo
                     <label className="text-xs font-medium text-slate-500 ml-1">Gord (g)</label>
                     <ClearableInput
                       type="number"
+                      label="Gorduras (g)"
                       step="any"
                       min="0"
                       value={fat}
@@ -155,6 +147,7 @@ export default function EditEntryModal({ entry, foodBase, mealSuggestions, onClo
                     <label className="text-xs font-medium text-slate-500 ml-1">Carb (g)</label>
                     <ClearableInput
                       type="number"
+                      label="Carboidratos (g)"
                       step="any"
                       min="0"
                       value={carb}

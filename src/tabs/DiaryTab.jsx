@@ -13,6 +13,7 @@ import DateSelector from '../components/DateSelector';
 import ClearableInput from '../components/ClearableInput';
 import BarcodeScanner from '../components/BarcodeScanner';
 import EditEntryModal from '../components/EditEntryModal';
+import MealSelectorInput from '../components/MealSelectorInput';
 
 const MySwal = withReactContent(Swal);
 
@@ -61,10 +62,6 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
       return [...new Set([...dbOrder, ...currentGroups])].filter(name => currentGroups.includes(name));
   }, [groupedEntries, rawSettings]);
 
-  const mealSuggestions = useMemo(() => {
-      return [...new Set([...orderedMealNames.filter(m => m !== 'Água'), 'Café da Manhã', 'Almoço', 'Lanche da Tarde', 'Jantar', 'Ceia'])];
-  }, [orderedMealNames]);
-
   const onDragEnd = async (result) => {
       if (!result.destination) return;
       const items = Array.from(orderedMealNames.filter(m => m !== 'Água'));
@@ -76,9 +73,35 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
       await db.settings.update(1, { diaryMealOrder: newSavedOrder });
   };
 
-  const handleAddCustom = async (e) => { e.preventDefault(); await addCustomEntry(mealName, cal, prot || 0, fat || 0, carb || 0, selectedDate); closeModal(); };
-  const handleAddFromCatalog = async (e) => { e.preventDefault(); if(!selectedFood || !consumeQty) return; await addFoodEntry(mealName, selectedFood, consumeQty, selectedDate); closeModal(); };
-  const handleAddSavedMeal = async () => { if(!selectedMealObj) return; await addSavedMealToDiary(mealName, selectedMealObj, selectedDate); closeModal(); };
+  const handleOpenAddForMeal = (targetMeal) => {
+    setMealName(targetMeal);
+    setAddMode('catalog');
+    setSelectedFood(null);
+    setSelectedMealObj(null);
+    setConsumeQty('');
+    setSearchTerm('');
+    setCal('');
+    setProt('');
+    setFat('');
+    setCarb('');
+    setScannedBarcode(null);
+    setShowFabMenu(false);
+    setShowAddModal(true);
+  };
+
+  const handleAddCustom = async (e) => {
+    e.preventDefault();
+    if (!mealName.trim() || cal === '' || isNaN(Number(cal))) return;
+    await addCustomEntry(mealName.trim(), cal, prot || 0, fat || 0, carb || 0, selectedDate);
+    closeModal();
+  };
+  const handleAddFromCatalog = async (e) => {
+    e.preventDefault();
+    if (!mealName.trim() || !selectedFood || !consumeQty || Number(consumeQty) <= 0) return;
+    await addFoodEntry(mealName.trim(), selectedFood, consumeQty, selectedDate);
+    closeModal();
+  };
+  const handleAddSavedMeal = async () => { if(!mealName.trim() || !selectedMealObj) return; await addSavedMealToDiary(mealName.trim(), selectedMealObj, selectedDate); closeModal(); };
 
   const closeWaterModal = () => {
     setShowWaterModal(false);
@@ -146,7 +169,8 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
   const handleUnitChange = (e) => { const u = e.target.value; setUnit(u); if(u === 'un') setBaseServing('1'); else setBaseServing('100'); };
   const handleCreateFood = async (e) => { 
       e.preventDefault(); 
-      const food = await createNewFood(newFoodName, baseServing, unit, cal, prot||0, fat||0, carb||0, scannedBarcode); 
+      if (!newFoodName.trim() || !baseServing || Number(baseServing) <= 0 || cal === '' || isNaN(Number(cal))) return;
+      const food = await createNewFood(newFoodName.trim(), baseServing, unit, cal, prot||0, fat||0, carb||0, scannedBarcode); 
       setSelectedFood(food); setAddMode('catalog'); setNewFoodName(''); setUnit('g'); setBaseServing('100'); setCal(''); setProt(''); setFat(''); setCarb(''); setScannedBarcode(null);
   };
 
@@ -215,6 +239,15 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
                 </div>
               ))}
            </div>
+           {mName !== 'Água' && (
+             <button
+               type="button"
+               onClick={() => handleOpenAddForMeal(mName)}
+               className="w-full py-2.5 px-4 border-t border-slate-100 text-xs font-medium text-md-primary hover:bg-md-primary/5 active:bg-md-primary/10 transition-colors flex items-center justify-center gap-1.5"
+             >
+               <Plus size={14} /> Adicionar alimento
+             </button>
+           )}
         </div>
      );
   };
@@ -280,7 +313,7 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
             <h3 className="text-lg font-semibold text-slate-800 mb-4">{editingWaterEntry ? 'Editar Água' : 'Registrar Água'}</h3>
             <div className="mb-6">
               <label className="text-xs font-medium text-slate-500 ml-1">Quantidade (ml)</label>
-              <ClearableInput type="number" step="any" min="1" placeholder="Ex: 250" value={waterAmount} onChange={e=>setWaterAmount(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-cyan-500 px-4 py-3 outline-none rounded-t-md text-lg" autoFocus required />
+              <ClearableInput type="number" allowDecimal={false} label="Quantidade (ml)" step="any" min="1" placeholder="Ex: 250" value={waterAmount} onChange={e=>setWaterAmount(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-cyan-500 px-4 py-3 outline-none rounded-t-md text-lg" required />
             </div>
             <div className="flex gap-3 mt-2">
                <button type="button" onClick={closeWaterModal} className="flex-1 py-3.5 bg-slate-100 text-slate-700 font-medium rounded-full hover:bg-slate-200 transition">Cancelar</button>
@@ -298,10 +331,7 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
             </div>
             <div className="p-4 bg-slate-50 shrink-0">
                <label className="text-xs font-medium text-slate-500 ml-1">Refeição Destino</label>
-               <ClearableInput list="meal-names-list" type="text" value={mealName} onChange={e=>setMealName(e.target.value)} className="w-full mt-1 bg-white border border-slate-200 focus:border-md-primary px-3 py-2 outline-none rounded-lg transition-colors shadow-sm" placeholder="Ex: Café da Manhã" required />
-               <datalist id="meal-names-list">
-                  {mealSuggestions.map(m => <option key={m} value={m} />)}
-               </datalist>
+               <MealSelectorInput value={mealName} onChange={setMealName} existingMeals={orderedMealNames} />
             </div>
             
             <div className="flex border-b border-slate-200 shrink-0 overflow-x-auto scrollbar-hide">
@@ -328,7 +358,7 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
                   ) : (
                     <form onSubmit={handleAddFromCatalog} className="space-y-4 animate-fade-in">
                       <div className="p-4 bg-md-primary/10 rounded-xl border border-md-primary/20"><div className="flex justify-between items-center mb-2"><h4 className="font-semibold text-md-primary">{selectedFood.name}</h4><button type="button" onClick={() => setSelectedFood(null)} className="text-xs text-md-primary underline">Voltar</button></div><p className="text-xs text-md-secondary">Base: {fmt(selectedFood.calories)} kcal / {selectedFood.base_serving}{selectedFood.serving_unit}</p></div>
-                      <div><label className="text-xs font-medium text-slate-500 ml-1">Quantidade Consumida ({selectedFood.serving_unit})</label><ClearableInput type="number" step="0.1" value={consumeQty} onChange={e=>setConsumeQty(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2.5 outline-none rounded-t-md text-lg" autoFocus required /></div>
+                      <div><label className="text-xs font-medium text-slate-500 ml-1">Quantidade Consumida ({selectedFood.serving_unit})</label><ClearableInput type="number" label={`Quantidade Consumida (${selectedFood.serving_unit})`} step="0.1" value={consumeQty} onChange={e=>setConsumeQty(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2.5 outline-none rounded-t-md text-lg" required /></div>
                       <button type="submit" className="w-full bg-md-primary text-white py-3.5 rounded-full font-medium mt-6 shadow-md hover:bg-opacity-90 transition">Adicionar ao Diário</button>
                     </form>
                   )}
@@ -353,11 +383,11 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
               )}
               {addMode === 'custom' && (
                 <form onSubmit={handleAddCustom} className="space-y-4">
-                  <div><label className="text-xs font-medium text-slate-500 ml-1">Calorias (kcal)</label><ClearableInput type="number" step="0.1" value={cal} onChange={e=>setCal(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
+                  <div><label className="text-xs font-medium text-slate-500 ml-1">Calorias (kcal)</label><ClearableInput type="number" label="Calorias (kcal)" step="0.1" value={cal} onChange={e=>setCal(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
                   <div className="grid grid-cols-3 gap-3">
-                    <div><label className="text-xs font-medium text-slate-500 ml-1">Prot (g)</label><ClearableInput type="number" step="0.1" value={prot} onChange={e=>setProt(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-blue-500 px-3 py-2 outline-none rounded-t-md" /></div>
-                    <div><label className="text-xs font-medium text-slate-500 ml-1">Gord (g)</label><ClearableInput type="number" step="0.1" value={fat} onChange={e=>setFat(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-amber-500 px-3 py-2 outline-none rounded-t-md" /></div>
-                    <div><label className="text-xs font-medium text-slate-500 ml-1">Carb (g)</label><ClearableInput type="number" step="0.1" value={carb} onChange={e=>setCarb(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-purple-500 px-3 py-2 outline-none rounded-t-md" /></div>
+                    <div><label className="text-xs font-medium text-slate-500 ml-1">Prot (g)</label><ClearableInput type="number" label="Proteínas (g)" step="0.1" value={prot} onChange={e=>setProt(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-blue-500 px-3 py-2 outline-none rounded-t-md" /></div>
+                    <div><label className="text-xs font-medium text-slate-500 ml-1">Gord (g)</label><ClearableInput type="number" label="Gorduras (g)" step="0.1" value={fat} onChange={e=>setFat(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-amber-500 px-3 py-2 outline-none rounded-t-md" /></div>
+                    <div><label className="text-xs font-medium text-slate-500 ml-1">Carb (g)</label><ClearableInput type="number" label="Carboidratos (g)" step="0.1" value={carb} onChange={e=>setCarb(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-purple-500 px-3 py-2 outline-none rounded-t-md" /></div>
                   </div>
                   <button type="submit" className="w-full bg-md-primary text-white py-3.5 rounded-full font-medium mt-6 shadow-md hover:bg-opacity-90 transition">Salvar Entrada</button>
                 </form>
@@ -367,14 +397,14 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
                   {scannedBarcode && <div className="bg-slate-100 text-slate-600 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-200 flex items-center justify-between"><span>🏷️ Código: {scannedBarcode}</span><button type="button" onClick={() => setScannedBarcode(null)} className="text-red-400 hover:text-red-600">&times;</button></div>}
                   <div><label className="text-xs font-medium text-slate-500 ml-1">Nome do Alimento</label><ClearableInput type="text" value={newFoodName} onChange={e=>setNewFoodName(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
                   <div className="grid grid-cols-2 gap-3">
-                     <div><label className="text-xs font-medium text-slate-500 ml-1">Porção</label><ClearableInput type="number" step="0.1" value={baseServing} onChange={e=>setBaseServing(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
+                     <div><label className="text-xs font-medium text-slate-500 ml-1">Porção</label><ClearableInput type="number" label="Porção" step="0.1" value={baseServing} onChange={e=>setBaseServing(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
                      <div><label className="text-xs font-medium text-slate-500 ml-1">Unidade</label><select value={unit} onChange={handleUnitChange} className="w-full mt-1 bg-white border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md text-sm text-slate-700"><option value="g">gramas (g)</option><option value="ml">mililitros (ml)</option><option value="un">unidades (un)</option></select></div>
                   </div>
-                  <div><label className="text-xs font-medium text-slate-500 ml-1">Kcal na Porção</label><ClearableInput type="number" step="0.1" value={cal} onChange={e=>setCal(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
+                  <div><label className="text-xs font-medium text-slate-500 ml-1">Kcal na Porção</label><ClearableInput type="number" label="Kcal na Porção" step="0.1" value={cal} onChange={e=>setCal(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
                   <div className="grid grid-cols-3 gap-3">
-                    <div><label className="text-xs font-medium text-slate-500 ml-1">Prot (g)</label><ClearableInput type="number" step="0.1" value={prot} onChange={e=>setProt(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-blue-500 px-3 py-2 outline-none rounded-t-md" /></div>
-                    <div><label className="text-xs font-medium text-slate-500 ml-1">Gord (g)</label><ClearableInput type="number" step="0.1" value={fat} onChange={e=>setFat(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-amber-500 px-3 py-2 outline-none rounded-t-md" /></div>
-                    <div><label className="text-xs font-medium text-slate-500 ml-1">Carb (g)</label><ClearableInput type="number" step="0.1" value={carb} onChange={e=>setCarb(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-purple-500 px-3 py-2 outline-none rounded-t-md" /></div>
+                    <div><label className="text-xs font-medium text-slate-500 ml-1">Prot (g)</label><ClearableInput type="number" label="Proteínas (g)" step="0.1" value={prot} onChange={e=>setProt(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-blue-500 px-3 py-2 outline-none rounded-t-md" /></div>
+                    <div><label className="text-xs font-medium text-slate-500 ml-1">Gord (g)</label><ClearableInput type="number" label="Gorduras (g)" step="0.1" value={fat} onChange={e=>setFat(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-amber-500 px-3 py-2 outline-none rounded-t-md" /></div>
+                    <div><label className="text-xs font-medium text-slate-500 ml-1">Carb (g)</label><ClearableInput type="number" label="Carboidratos (g)" step="0.1" value={carb} onChange={e=>setCarb(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-purple-500 px-3 py-2 outline-none rounded-t-md" /></div>
                   </div>
                   <button type="submit" className="w-full bg-md-tertiary text-white py-3.5 rounded-full font-medium mt-6 shadow-md hover:bg-opacity-90 transition">Salvar no Catálogo</button>
                 </form>
@@ -388,7 +418,7 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
         <EditEntryModal
           entry={editingEntry}
           foodBase={editingFoodBase}
-          mealSuggestions={mealSuggestions}
+          existingMeals={orderedMealNames}
           onClose={closeEditModal}
           onSaveFood={handleSaveEditedFood}
           onSaveCustom={handleSaveEditedCustom}

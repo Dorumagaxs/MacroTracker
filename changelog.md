@@ -1,3 +1,10 @@
+# v0.1.9
+- Features:
+    - Edição de alimentos, entradas rápidas e água já adicionados no Diário ao clicar sobre o item, permitindo alterar a refeição destino e a quantidade consumida com recálculo automático dos macros e totais
+    - Botão de adicionar alimentos diretamente em cada refeição na tela Diário
+    - Teclado numérico próprio do aplicativo para todos os inputs numéricos, evitando a abertura do teclado do sistema
+    - Seletor próprio de refeição com opções pré-cadastradas (Desjejum, Lanche da Manhã, Almoço, Lanche da Tarde, Jantar, Ceia) e opção para digitar um nome personalizado, evitando a abertura do teclado do sistema
+
 # v0.1.5
 - Features:
     - Base de dados padrão ampliada para 300 alimentos, incluindo alguns industrializados
