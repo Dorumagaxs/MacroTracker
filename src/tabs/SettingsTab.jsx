@@ -12,6 +12,7 @@ import ClearableInput from '../components/ClearableInput';
 import SwipeNumberInput from '../components/SwipeNumberInput';
 import BarcodeScanner from '../components/BarcodeScanner';
 import UnitSelectorInput from '../components/UnitSelectorInput';
+import BodyMeasurementsManager from '../components/BodyMeasurementsManager';
 
 const MySwal = withReactContent(Swal);
 
@@ -38,6 +39,7 @@ export default function SettingsTab() {
       <button onClick={() => setView('catalog')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">🍎 Catálogo de Alimentos</h3><p className="text-sm text-slate-500 mt-1">Procurar, editar e criar alimentos individuais gravados.</p></button>
       <button onClick={() => setView('meals')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">🍱 Refeições Salvas</h3><p className="text-sm text-slate-500 mt-1">Editar e gerir conjuntos predefinidos de alimentos.</p></button>
       <button onClick={() => setView('waterPresets')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">💧 Quantidades de Água</h3><p className="text-sm text-slate-500 mt-1">Configurar opções pré-programadas (ex: copo, garrafa).</p></button>
+      <button onClick={() => setView('bodyMeasurements')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">📏 Medidas Corporais</h3><p className="text-sm text-slate-500 mt-1">Acompanhar peso e outras medidas com gráfico e histórico.</p></button>
       <button onClick={() => setView('backup')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">💾 Backup de Dados</h3><p className="text-sm text-slate-500 mt-1">Exportar ou importar os seus dados em JSON.</p></button>
       <button onClick={() => setView('reset')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-red-100 text-left hover:bg-red-50 transition"><h3 className="font-semibold text-red-600 text-lg">⚠️ Limpeza de Dados</h3><p className="text-sm text-red-400 mt-1">Apagar Diário, apagar Catálogo, ou restaurar Padrões.</p></button>
     </div>
@@ -51,6 +53,7 @@ export default function SettingsTab() {
        {view === 'catalog' && <CatalogManager foods={foods} />}
        {view === 'meals' && <MealsManager meals={meals} foods={foods} />}
        {view === 'waterPresets' && <WaterPresetsManager settings={settings} />}
+       {view === 'bodyMeasurements' && <BodyMeasurementsManager />}
        
        {view === 'backup' && (
           <div className="bg-white p-5 rounded-[24px] shadow-sm border border-slate-100">

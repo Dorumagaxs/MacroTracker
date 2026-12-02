@@ -1,4 +1,4 @@
-import { db } from '../db';
+import { db, DEFAULT_BODY_METRICS } from '../db';
 import { formatDateId } from '../utils/dateUtils';
 import { defaultFoods } from '../data/seedData';
 
@@ -153,3 +153,46 @@ export async function copyDayEntries(sourceDateId, targetDateId) {
 export async function deleteEntry(id, date_id) { await db.meal_entries.delete(id); await recalculateDailyTotal(date_id); }
 export async function resetDiary() { await db.daily_logs.clear(); await db.meal_entries.clear(); }
 export async function resetCatalog() { await db.foods.clear(); await db.meals.clear(); }
+
+export async function ensureDefaultBodyMetric() {
+  const count = await db.body_metrics.count();
+  if (count === 0) {
+    await db.body_metrics.bulkAdd(DEFAULT_BODY_METRICS);
+  }
+}
+
+export async function createBodyMetric(name, unit = '') {
+  const metric = { id: crypto.randomUUID(), name: name.trim(), unit: unit.trim() };
+  await db.body_metrics.add(metric);
+  return metric;
+}
+
+export async function deleteBodyMetric(id) {
+  await db.body_metrics.delete(id);
+  await db.body_measurements.where({ metric_id: id }).delete();
+}
+
+export async function addBodyMeasurement(metric_id, value, date_id, photo = null) {
+  const measurement = {
+    id: crypto.randomUUID(),
+    metric_id,
+    value: Number(value),
+    date_id,
+    photo: photo || null,
+    created_at: Date.now()
+  };
+  await db.body_measurements.add(measurement);
+  return measurement;
+}
+
+export async function updateBodyMeasurement(id, value, date_id, photo = null) {
+  await db.body_measurements.update(id, {
+    value: Number(value),
+    date_id,
+    photo: photo || null
+  });
+}
+
+export async function deleteBodyMeasurement(id) {
+  await db.body_measurements.delete(id);
+}

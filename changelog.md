@@ -1,3 +1,11 @@
+# v0.2
+- Fixes:
+    - Removido o nome "Copo de Água" na exibição dos registros de água no Diário, mantendo apenas as quantidades
+- Features:
+    - Nova seção "Medidas Corporais" na aba Ajustes com gráfico de evolução, seletor dropdown de medida (com "Peso" padrão em primeiro e demais ordenadas alfabeticamente, além de criação de novas medidas) e filtros de período (Último mês, Últimos 3 meses, Últimos 6 meses, Último ano, Todo o histórico e Personalizado)
+    - Listagem dos registros filtrada pela medida e período selecionados, ordenada do dia mais recente para o mais antigo
+    - Anexo de foto nos registros de medidas corporais, com indicador visual na listagem e visualização ao clicar no registro (com ampliação em tela cheia)
+
 # v0.1.10
 - Features:
     - Seletor próprio do aplicativo para a unidade de medida (g, ml, un) no cadastro/edição de alimentos
