@@ -1,19 +1,21 @@
 import React, { useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { Plus, Droplet, Utensils, ScanBarcode } from 'lucide-react';
+import { Plus, Droplet, Utensils, ScanBarcode, Copy } from 'lucide-react';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
-import { db } from '../db';
+import { db, DEFAULT_WATER_PRESETS } from '../db';
 import { formatDateId, isToday, isYesterday, isTomorrow, getDailyGoal } from '../utils/dateUtils';
 import { fmt, getMealMacros } from '../utils/formatUtils';
-import { addCustomEntry, deleteEntry, addFoodEntry, createNewFood, addWaterEntry, addSavedMealToDiary, getFoodByBarcode, updateFoodEntry, updateCustomEntry, updateWaterEntry } from '../services/crud';
+import { addCustomEntry, deleteEntry, addFoodEntry, createNewFood, addWaterEntry, addSavedMealToDiary, getFoodByBarcode, updateFoodEntry, updateCustomEntry, updateWaterEntry, copyDayEntries } from '../services/crud';
 import { fetchFoodByBarcode } from '../services/api';
 import DateSelector from '../components/DateSelector';
 import ClearableInput from '../components/ClearableInput';
 import BarcodeScanner from '../components/BarcodeScanner';
 import EditEntryModal from '../components/EditEntryModal';
 import MealSelectorInput from '../components/MealSelectorInput';
+import UnitSelectorInput from '../components/UnitSelectorInput';
+import CopyDayModal from '../components/CopyDayModal';
 
 const MySwal = withReactContent(Swal);
 
@@ -40,9 +42,11 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
   const [editingEntry, setEditingEntry] = useState(null);
   const [editingFoodBase, setEditingFoodBase] = useState(null);
   const [editingWaterEntry, setEditingWaterEntry] = useState(null);
+  const [showCopyDayModal, setShowCopyDayModal] = useState(false);
 
   const targetDateStr = formatDateId(selectedDate);
   const rawSettings = useLiveQuery(() => db.settings.get(1));
+  const waterPresets = rawSettings ? (rawSettings.waterPresets ?? DEFAULT_WATER_PRESETS) : [];
   const activeGoals = getDailyGoal(rawSettings, selectedDate);
   const dailyLog = useLiveQuery(() => db.daily_logs.get(targetDateStr), [targetDateStr]) || { total_calories: 0, total_protein: 0, total_fat: 0, total_carbs: 0, total_water: 0 };
   const mealEntries = useLiveQuery(() => db.meal_entries.where({ date_id: targetDateStr }).sortBy('created_at'), [targetDateStr]) || [];
@@ -166,7 +170,20 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
     closeEditModal();
   };
   
-  const handleUnitChange = (e) => { const u = e.target.value; setUnit(u); if(u === 'un') setBaseServing('1'); else setBaseServing('100'); };
+  const handleUnitChange = (u) => { setUnit(u); if(u === 'un') setBaseServing('1'); else setBaseServing('100'); };
+  const handleCopyDay = async (sourceDateId) => {
+    const count = await copyDayEntries(sourceDateId, targetDateStr);
+    setShowCopyDayModal(false);
+    if (count > 0) {
+      MySwal.fire({
+        title: 'Dia copiado!',
+        text: `${count} ${count === 1 ? 'alimento copiado' : 'alimentos copiados'} para ${getLabel()}.`,
+        icon: 'success',
+        timer: 1600,
+        showConfirmButton: false
+      });
+    }
+  };
   const handleCreateFood = async (e) => { 
       e.preventDefault(); 
       if (!newFoodName.trim() || !baseServing || Number(baseServing) <= 0 || cal === '' || isNaN(Number(cal))) return;
@@ -229,8 +246,14 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
                   className="p-4 flex justify-between items-center cursor-pointer hover:bg-slate-50 active:bg-slate-100 transition-colors"
                 >
                    <div>
-                     <p className="font-medium text-slate-800 text-sm">{entry.food_name} {entry.is_custom && !entry.is_water && <span className="text-[10px] text-md-primary bg-md-primary/10 px-2 py-0.5 rounded-full ml-2">Custom</span>}</p>
-                     {entry.is_water ? <p className="text-xs text-cyan-600 mt-0.5">{fmt(entry.water)} ml de Água</p> : <p className="text-xs text-slate-500 mt-0.5">{fmt(entry.qty_consumed)}{entry.serving_unit} • P: {fmt(entry.macros.protein)}g • G: {fmt(entry.macros.fat)}g • C: {fmt(entry.macros.carbs)}g</p>}
+                     {entry.is_water ? (
+                       <p className="text-sm font-medium text-cyan-600">{fmt(entry.water)} ml</p>
+                     ) : (
+                       <>
+                         <p className="font-medium text-slate-800 text-sm">{entry.food_name} {entry.is_custom && <span className="text-[10px] text-md-primary bg-md-primary/10 px-2 py-0.5 rounded-full ml-2">Custom</span>}</p>
+                         <p className="text-xs text-slate-500 mt-0.5">{fmt(entry.qty_consumed)}{entry.serving_unit} • P: {fmt(entry.macros.protein)}g • G: {fmt(entry.macros.fat)}g • C: {fmt(entry.macros.carbs)}g</p>
+                       </>
+                     )}
                    </div>
                    <div className="flex items-center gap-3">
                      {!entry.is_water && <span className="font-semibold text-slate-600 text-sm">{fmt(entry.calories)} kcal</span>}
@@ -276,6 +299,15 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
         </div>
       </div>
 
+      <button
+        type="button"
+        onClick={() => setShowCopyDayModal(true)}
+        className="w-full bg-white py-3 px-4 rounded-[18px] shadow-sm border border-slate-100 text-sm font-medium text-md-primary hover:bg-md-primary/5 active:bg-md-primary/10 transition-colors flex items-center justify-center gap-2"
+      >
+        <Copy size={16} />
+        <span>Copiar Dia</span>
+      </button>
+
       {groupedEntries['Água'] && groupedEntries['Água'].length > 0 && renderMealGroup('Água', groupedEntries['Água'])}
 
       <DragDropContext onDragEnd={onDragEnd}>
@@ -311,6 +343,30 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
         >
           <form onSubmit={handleSaveWater} className="bg-white w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-6 pb-safe animate-slide-up">
             <h3 className="text-lg font-semibold text-slate-800 mb-4">{editingWaterEntry ? 'Editar Água' : 'Registrar Água'}</h3>
+            {waterPresets.length > 0 && (
+              <div className="mb-4">
+                <p className="text-xs font-medium text-slate-500 ml-1 mb-2">Opções rápidas</p>
+                <div className="flex flex-wrap gap-2">
+                  {waterPresets.map((preset) => {
+                    const isSelected = String(waterAmount) === String(preset.amount);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setWaterAmount(String(preset.amount))}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                          isSelected
+                            ? 'bg-cyan-50 border-cyan-500 text-cyan-700'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {preset.label} ({fmt(preset.amount)} ml)
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="mb-6">
               <label className="text-xs font-medium text-slate-500 ml-1">Quantidade (ml)</label>
               <ClearableInput type="number" allowDecimal={false} label="Quantidade (ml)" step="any" min="1" placeholder="Ex: 250" value={waterAmount} onChange={e=>setWaterAmount(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-cyan-500 px-4 py-3 outline-none rounded-t-md text-lg" required />
@@ -398,7 +454,7 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
                   <div><label className="text-xs font-medium text-slate-500 ml-1">Nome do Alimento</label><ClearableInput type="text" value={newFoodName} onChange={e=>setNewFoodName(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
                   <div className="grid grid-cols-2 gap-3">
                      <div><label className="text-xs font-medium text-slate-500 ml-1">Porção</label><ClearableInput type="number" label="Porção" step="0.1" value={baseServing} onChange={e=>setBaseServing(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
-                     <div><label className="text-xs font-medium text-slate-500 ml-1">Unidade</label><select value={unit} onChange={handleUnitChange} className="w-full mt-1 bg-white border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md text-sm text-slate-700"><option value="g">gramas (g)</option><option value="ml">mililitros (ml)</option><option value="un">unidades (un)</option></select></div>
+                     <div><label className="text-xs font-medium text-slate-500 ml-1">Unidade</label><UnitSelectorInput value={unit} onChange={handleUnitChange} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md text-sm text-slate-700" /></div>
                   </div>
                   <div><label className="text-xs font-medium text-slate-500 ml-1">Kcal na Porção</label><ClearableInput type="number" label="Kcal na Porção" step="0.1" value={cal} onChange={e=>setCal(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-md-primary px-3 py-2 outline-none rounded-t-md" required /></div>
                   <div className="grid grid-cols-3 gap-3">
@@ -422,6 +478,15 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
           onClose={closeEditModal}
           onSaveFood={handleSaveEditedFood}
           onSaveCustom={handleSaveEditedCustom}
+        />
+      )}
+
+      {showCopyDayModal && (
+        <CopyDayModal
+          targetDate={selectedDate}
+          targetLabel={getLabel()}
+          onClose={() => setShowCopyDayModal(false)}
+          onConfirmCopy={handleCopyDay}
         />
       )}
     </div>

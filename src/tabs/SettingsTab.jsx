@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import { ScanBarcode } from 'lucide-react';
-import { db } from '../db';
+import { db, DEFAULT_WATER_PRESETS } from '../db';
 import { createNewFood, deleteFood, updateFood, createSavedMeal, deleteSavedMeal, updateSavedMeal, resetDiary, resetCatalog, restoreDefaultFoods, getFoodByBarcode } from '../services/crud';
 import { fetchFoodByBarcode } from '../services/api';
 import { exportData, importData } from '../services/backup';
@@ -11,6 +11,7 @@ import { fmt, getMealMacros } from '../utils/formatUtils';
 import ClearableInput from '../components/ClearableInput';
 import SwipeNumberInput from '../components/SwipeNumberInput';
 import BarcodeScanner from '../components/BarcodeScanner';
+import UnitSelectorInput from '../components/UnitSelectorInput';
 
 const MySwal = withReactContent(Swal);
 
@@ -36,6 +37,7 @@ export default function SettingsTab() {
       <button onClick={() => setView('goals')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">🎯 Metas Nutricionais</h3><p className="text-sm text-slate-500 mt-1">Definir objetivos diários e por dia da semana.</p></button>
       <button onClick={() => setView('catalog')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">🍎 Catálogo de Alimentos</h3><p className="text-sm text-slate-500 mt-1">Procurar, editar e criar alimentos individuais gravados.</p></button>
       <button onClick={() => setView('meals')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">🍱 Refeições Salvas</h3><p className="text-sm text-slate-500 mt-1">Editar e gerir conjuntos predefinidos de alimentos.</p></button>
+      <button onClick={() => setView('waterPresets')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">💧 Quantidades de Água</h3><p className="text-sm text-slate-500 mt-1">Configurar opções pré-programadas (ex: copo, garrafa).</p></button>
       <button onClick={() => setView('backup')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-slate-100 text-left hover:bg-slate-50 transition"><h3 className="font-semibold text-slate-800 text-lg">💾 Backup de Dados</h3><p className="text-sm text-slate-500 mt-1">Exportar ou importar os seus dados em JSON.</p></button>
       <button onClick={() => setView('reset')} className="w-full bg-white p-5 rounded-[24px] shadow-sm border border-red-100 text-left hover:bg-red-50 transition"><h3 className="font-semibold text-red-600 text-lg">⚠️ Limpeza de Dados</h3><p className="text-sm text-red-400 mt-1">Apagar Diário, apagar Catálogo, ou restaurar Padrões.</p></button>
     </div>
@@ -48,6 +50,7 @@ export default function SettingsTab() {
        {view === 'goals' && <GoalsManager settings={settings} />}
        {view === 'catalog' && <CatalogManager foods={foods} />}
        {view === 'meals' && <MealsManager meals={meals} foods={foods} />}
+       {view === 'waterPresets' && <WaterPresetsManager settings={settings} />}
        
        {view === 'backup' && (
           <div className="bg-white p-5 rounded-[24px] shadow-sm border border-slate-100">
@@ -153,7 +156,7 @@ function CatalogManager({ foods }) {
   const handleDelete = (e, id) => { e.stopPropagation(); MySwal.fire({ title: 'Apagar?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ba1a1a', confirmButtonText: 'Sim' }).then(async (res) => { if(res.isConfirmed) await deleteFood(id); }); };
   const handleEditClick = (f) => { setEditingId(f.id); setNewFood({ name: f.name, base: f.base_serving, unit: f.serving_unit, cal: f.calories, prot: f.macros.protein, fat: f.macros.fat, carb: f.macros.carbs, barcode: f.barcode || null }); setShowForm(true); };
   const handleCancel = () => { setEditingId(null); setShowScanner(false); setNewFood({ name: '', base: '100', unit: 'g', cal: '', prot: '', fat: '', carb: '', barcode: null }); setShowForm(false); }
-  const handleUnitChange = (e) => { const u = e.target.value; setNewFood({...newFood, unit: u, base: u === 'un' ? '1' : '100'}); };
+  const handleUnitChange = (u) => { setNewFood({...newFood, unit: u, base: u === 'un' ? '1' : '100'}); };
 
   const handleScan = async (barcode) => {
       setShowScanner(false);
@@ -219,7 +222,7 @@ function CatalogManager({ foods }) {
                <div><label className="text-xs font-medium text-slate-500 ml-1">Nome</label><ClearableInput type="text" value={newFood.name} onChange={e=>setNewFood({...newFood, name: e.target.value})} className="w-full mt-1 bg-white border border-slate-200 focus:border-md-primary px-3 py-2 outline-none rounded-md" required /></div>
                <div className="grid grid-cols-2 gap-3">
                   <div><label className="text-xs font-medium text-slate-500 ml-1">Porção</label><ClearableInput type="number" label="Porção" step="0.1" value={newFood.base} onChange={e=>setNewFood({...newFood, base: e.target.value})} className="w-full mt-1 bg-white border border-slate-200 focus:border-md-primary px-3 py-2 outline-none rounded-md" required /></div>
-                  <div><label className="text-xs font-medium text-slate-500 ml-1">Unidade</label><select value={newFood.unit} onChange={handleUnitChange} className="w-full mt-1 bg-white border border-slate-200 focus:border-md-primary px-3 py-2 outline-none rounded-md text-sm text-slate-700"><option value="g">gramas (g)</option><option value="ml">mililitros (ml)</option><option value="un">unidades (un)</option></select></div>
+                  <div><label className="text-xs font-medium text-slate-500 ml-1">Unidade</label><UnitSelectorInput value={newFood.unit} onChange={handleUnitChange} className="w-full mt-1 bg-white border border-slate-200 focus:border-md-primary px-3 py-2 outline-none rounded-md text-sm text-slate-700" /></div>
                </div>
                <div><label className="text-xs font-medium text-slate-500 ml-1">Kcal na Porção</label><ClearableInput type="number" label="Kcal na Porção" step="0.1" value={newFood.cal} onChange={e=>setNewFood({...newFood, cal: e.target.value})} className="w-full mt-1 bg-white border border-slate-200 focus:border-md-primary px-3 py-2 outline-none rounded-md" required /></div>
                <div className="grid grid-cols-3 gap-3">
@@ -284,6 +287,137 @@ function MealsManager({ meals, foods }) {
              </div>
          </>
        )}
+    </div>
+  );
+}
+
+function WaterPresetsManager({ settings }) {
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [label, setLabel] = useState('');
+  const [amount, setAmount] = useState('');
+  if (!settings) return <p>Carregando...</p>;
+  const waterPresets = settings.waterPresets ?? DEFAULT_WATER_PRESETS;
+
+  const handleEditClick = (preset) => {
+    setEditingId(preset.id);
+    setLabel(preset.label);
+    setAmount(String(preset.amount));
+    setShowForm(true);
+  };
+
+  const handleCancel = () => {
+    setEditingId(null);
+    setLabel('');
+    setAmount('');
+    setShowForm(false);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    const numAmount = Number(amount);
+    if (!label.trim() || !amount || isNaN(numAmount) || numAmount <= 0) return;
+    const nextPresets = editingId
+      ? waterPresets.map(p => (p.id === editingId ? { ...p, label: label.trim(), amount: numAmount } : p))
+      : [...waterPresets, { id: crypto.randomUUID(), label: label.trim(), amount: numAmount }];
+    await db.settings.update(1, { waterPresets: nextPresets });
+    handleCancel();
+  };
+
+  const handleDelete = (e, id) => {
+    e.stopPropagation();
+    MySwal.fire({
+      title: 'Apagar opção?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#ba1a1a',
+      confirmButtonText: 'Sim',
+      cancelButtonText: 'Cancelar'
+    }).then(async (res) => {
+      if (res.isConfirmed) {
+        await db.settings.update(1, { waterPresets: waterPresets.filter(p => p.id !== id) });
+        if (editingId === id) handleCancel();
+      }
+    });
+  };
+
+  return (
+    <div className="bg-white p-5 rounded-[24px] shadow-sm border border-slate-100">
+      <div className="flex justify-between items-center mb-4">
+        <h3 className="font-semibold text-slate-800 text-lg">Quantidades de Água</h3>
+        <button
+          type="button"
+          onClick={() => (showForm ? handleCancel() : setShowForm(true))}
+          className="text-sm bg-cyan-500/10 text-cyan-700 px-3 py-1 rounded-full font-medium"
+        >
+          {showForm ? 'Cancelar' : '+ Nova Opção'}
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200 animate-fade-in">
+          <h4 className="font-semibold text-slate-700 mb-4">
+            {editingId ? 'Editar Opção' : 'Nova Opção'}
+          </h4>
+          <form onSubmit={handleSave} className="space-y-4">
+            <div>
+              <label className="text-xs font-medium text-slate-500 ml-1">Nome</label>
+              <ClearableInput
+                type="text"
+                placeholder="Ex: Garrafa 650ml"
+                value={label}
+                onChange={e => setLabel(e.target.value)}
+                className="w-full mt-1 bg-white border border-slate-200 focus:border-cyan-500 px-3 py-2 outline-none rounded-md"
+                required
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500 ml-1">Quantidade (ml)</label>
+              <ClearableInput
+                type="number"
+                allowDecimal={false}
+                label="Quantidade (ml)"
+                placeholder="Ex: 650"
+                value={amount}
+                onChange={e => setAmount(e.target.value)}
+                className="w-full mt-1 bg-white border border-slate-200 focus:border-cyan-500 px-3 py-2 outline-none rounded-md"
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full bg-cyan-500 text-white py-2.5 rounded-lg font-medium shadow-sm hover:bg-cyan-600 transition"
+            >
+              {editingId ? 'Salvar Alterações' : 'Adicionar Opção'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+        {waterPresets.length === 0 && (
+          <p className="text-sm text-slate-400 text-center py-4">Nenhuma opção pré-programada.</p>
+        )}
+        {waterPresets.map(preset => (
+          <div
+            key={preset.id}
+            onClick={() => handleEditClick(preset)}
+            className="p-4 border border-slate-100 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors flex justify-between items-center group"
+          >
+            <div>
+              <h4 className="font-medium text-slate-800 text-sm group-hover:text-cyan-700">{preset.label}</h4>
+              <p className="text-xs text-cyan-600 mt-0.5">{fmt(preset.amount)} ml</p>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => handleDelete(e, preset.id)}
+              className="text-red-400 hover:text-red-600 text-xl leading-none"
+            >
+              &times;
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

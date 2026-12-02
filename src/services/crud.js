@@ -126,6 +126,30 @@ export async function updateWaterEntry(entryId, amount, date_id) {
   await recalculateDailyTotal(date_id);
 }
 
+export async function copyDayEntries(sourceDateId, targetDateId) {
+  if (!sourceDateId || !targetDateId || sourceDateId === targetDateId) return 0;
+  const sourceEntries = await db.meal_entries.where({ date_id: sourceDateId }).sortBy('created_at');
+  const foodEntries = sourceEntries.filter(e => !e.is_water && e.meal_name !== 'Água');
+  if (foodEntries.length === 0) return 0;
+
+  const baseTimestamp = Date.now();
+  const clones = foodEntries.map((entry, index) => ({
+    ...entry,
+    id: crypto.randomUUID(),
+    date_id: targetDateId,
+    macros: {
+      protein: Number(entry.macros?.protein) || 0,
+      fat: Number(entry.macros?.fat) || 0,
+      carbs: Number(entry.macros?.carbs) || 0
+    },
+    created_at: baseTimestamp + index
+  }));
+
+  await db.meal_entries.bulkAdd(clones);
+  await recalculateDailyTotal(targetDateId);
+  return clones.length;
+}
+
 export async function deleteEntry(id, date_id) { await db.meal_entries.delete(id); await recalculateDailyTotal(date_id); }
 export async function resetDiary() { await db.daily_logs.clear(); await db.meal_entries.clear(); }
 export async function resetCatalog() { await db.foods.clear(); await db.meals.clear(); }

@@ -1,3 +1,9 @@
+# v0.1.10
+- Features:
+    - Seletor próprio do aplicativo para a unidade de medida (g, ml, un) no cadastro/edição de alimentos
+    - Opções pré-programadas de quantidades de água configuráveis na aba Ajustes e exibidas como atalhos no modal de registro de água
+    - Botão "Copiar Dia" na aba Diário com calendário para copiar todas as refeições e alimentos de outro dia (com ontem pré-selecionado por padrão) para o dia atual
+
 # v0.1.9
 - Features:
     - Edição de alimentos, entradas rápidas e água já adicionados no Diário ao clicar sobre o item, permitindo alterar a refeição destino e a quantidade consumida com recálculo automático dos macros e totais
