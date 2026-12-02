@@ -1,3 +1,8 @@
+# v0.2.1
+- Features:
+    - Botão "Limpar Dia" ao lado de "Copiar Dia" na aba Diário (posicionados abaixo de todas as refeições) com popup de confirmação próprio do aplicativo para apagar todos os registros do dia selecionado
+    - Exibição do nome da opção pré-programada nos registros de Água quando adicionados por ela, mantendo apenas a quantidade em ml quando inseridos manualmente
+
 # v0.2
 - Fixes:
     - Removido o nome "Copo de Água" na exibição dos registros de água no Diário, mantendo apenas as quantidades

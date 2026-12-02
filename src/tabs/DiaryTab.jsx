@@ -1,13 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { Plus, Droplet, Utensils, ScanBarcode, Copy } from 'lucide-react';
+import { Plus, Droplet, Utensils, ScanBarcode, Copy, Trash2 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import withReactContent from 'sweetalert2-react-content';
 import { db, DEFAULT_WATER_PRESETS } from '../db';
 import { formatDateId, isToday, isYesterday, isTomorrow, getDailyGoal } from '../utils/dateUtils';
 import { fmt, getMealMacros } from '../utils/formatUtils';
-import { addCustomEntry, deleteEntry, addFoodEntry, createNewFood, addWaterEntry, addSavedMealToDiary, getFoodByBarcode, updateFoodEntry, updateCustomEntry, updateWaterEntry, copyDayEntries } from '../services/crud';
+import { addCustomEntry, deleteEntry, addFoodEntry, createNewFood, addWaterEntry, addSavedMealToDiary, getFoodByBarcode, updateFoodEntry, updateCustomEntry, updateWaterEntry, copyDayEntries, clearDayEntries } from '../services/crud';
 import { fetchFoodByBarcode } from '../services/api';
 import DateSelector from '../components/DateSelector';
 import ClearableInput from '../components/ClearableInput';
@@ -37,12 +37,14 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
   const [unit, setUnit] = useState('g');
   
   const [waterAmount, setWaterAmount] = useState('');
+  const [waterName, setWaterName] = useState('');
   const [selectedMealObj, setSelectedMealObj] = useState(null);
   const [scannedBarcode, setScannedBarcode] = useState(null);
   const [editingEntry, setEditingEntry] = useState(null);
   const [editingFoodBase, setEditingFoodBase] = useState(null);
   const [editingWaterEntry, setEditingWaterEntry] = useState(null);
   const [showCopyDayModal, setShowCopyDayModal] = useState(false);
+  const [showClearDayModal, setShowClearDayModal] = useState(false);
 
   const targetDateStr = formatDateId(selectedDate);
   const rawSettings = useLiveQuery(() => db.settings.get(1));
@@ -111,15 +113,16 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
     setShowWaterModal(false);
     setEditingWaterEntry(null);
     setWaterAmount('');
+    setWaterName('');
   };
 
   const handleSaveWater = async (e) => {
     e.preventDefault();
     if (!waterAmount || Number(waterAmount) <= 0) return;
     if (editingWaterEntry) {
-      await updateWaterEntry(editingWaterEntry.id, waterAmount, editingWaterEntry.date_id);
+      await updateWaterEntry(editingWaterEntry.id, waterAmount, editingWaterEntry.date_id, waterName);
     } else {
-      await addWaterEntry(waterAmount, selectedDate);
+      await addWaterEntry(waterAmount, selectedDate, waterName);
     }
     closeWaterModal();
   };
@@ -133,6 +136,10 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
     if (entry.is_water) {
       setEditingWaterEntry(entry);
       setWaterAmount(String(entry.water ?? entry.qty_consumed ?? ''));
+      const resolvedName = entry.food_name && (entry.is_preset_water || entry.food_name !== 'Copo de Água')
+        ? entry.food_name
+        : '';
+      setWaterName(resolvedName);
       setShowWaterModal(true);
       return;
     }
@@ -183,6 +190,17 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
         showConfirmButton: false
       });
     }
+  };
+  const handleConfirmClearDay = async () => {
+    await clearDayEntries(targetDateStr);
+    setShowClearDayModal(false);
+    MySwal.fire({
+      title: 'Dia limpo!',
+      text: `Todos os registros de ${getLabel()} foram apagados.`,
+      icon: 'success',
+      timer: 1500,
+      showConfirmButton: false
+    });
   };
   const handleCreateFood = async (e) => { 
       e.preventDefault(); 
@@ -239,7 +257,11 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
               {mName !== 'Água' && ( <div className="text-right"><span className="text-sm font-medium text-md-primary block">{fmt(tCal)} kcal</span><span className="text-[10px] text-slate-500">P: {fmt(tProt)}g • G: {fmt(tFat)}g • C: {fmt(tCarb)}g</span></div> )}
            </div>
            <div className="divide-y divide-slate-50">
-              {entries.map(entry => (
+              {entries.map(entry => {
+                const waterLabel = entry.is_water && entry.food_name && (entry.is_preset_water || entry.food_name !== 'Copo de Água')
+                  ? entry.food_name
+                  : '';
+                return (
                 <div
                   key={entry.id}
                   onClick={() => handleOpenEditEntry(entry)}
@@ -247,7 +269,14 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
                 >
                    <div>
                      {entry.is_water ? (
-                       <p className="text-sm font-medium text-cyan-600">{fmt(entry.water)} ml</p>
+                       waterLabel ? (
+                         <>
+                           <p className="font-medium text-slate-800 text-sm">{waterLabel}</p>
+                           <p className="text-xs text-cyan-600 mt-0.5">{fmt(entry.water)} ml</p>
+                         </>
+                       ) : (
+                         <p className="text-sm font-medium text-cyan-600">{fmt(entry.water)} ml</p>
+                       )
                      ) : (
                        <>
                          <p className="font-medium text-slate-800 text-sm">{entry.food_name} {entry.is_custom && <span className="text-[10px] text-md-primary bg-md-primary/10 px-2 py-0.5 rounded-full ml-2">Custom</span>}</p>
@@ -260,7 +289,8 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
                      <button type="button" onClick={(e) => { e.stopPropagation(); deleteEntry(entry.id, targetDateStr); }} className="text-red-400 hover:text-red-600 text-xl leading-none">&times;</button>
                    </div>
                 </div>
-              ))}
+                );
+              })}
            </div>
            {mName !== 'Água' && (
              <button
@@ -299,21 +329,12 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setShowCopyDayModal(true)}
-        className="w-full bg-white py-3 px-4 rounded-[18px] shadow-sm border border-slate-100 text-sm font-medium text-md-primary hover:bg-md-primary/5 active:bg-md-primary/10 transition-colors flex items-center justify-center gap-2"
-      >
-        <Copy size={16} />
-        <span>Copiar Dia</span>
-      </button>
-
       {groupedEntries['Água'] && groupedEntries['Água'].length > 0 && renderMealGroup('Água', groupedEntries['Água'])}
 
       <DragDropContext onDragEnd={onDragEnd}>
         <Droppable droppableId="diary-meals">
           {(provided) => (
-            <div {...provided.droppableProps} ref={provided.innerRef} className="pb-32">
+            <div {...provided.droppableProps} ref={provided.innerRef}>
               {orderedMealNames.filter(m => m !== 'Água').map((mName, index) => (
                    <Draggable key={mName} draggableId={mName} index={index}>
                      {(provided) => ( <div ref={provided.innerRef} {...provided.draggableProps}>{renderMealGroup(mName, groupedEntries[mName], provided.dragHandleProps)}</div> )}
@@ -325,10 +346,31 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
         </Droppable>
       </DragDropContext>
 
+      <div className="grid grid-cols-2 gap-3 pb-32">
+        <button
+          type="button"
+          onClick={() => setShowCopyDayModal(true)}
+          className="w-full bg-white py-3 px-4 rounded-[18px] shadow-sm border border-slate-100 text-sm font-medium text-md-primary hover:bg-md-primary/5 active:bg-md-primary/10 transition-colors flex items-center justify-center gap-2"
+        >
+          <Copy size={16} />
+          <span>Copiar Dia</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={mealEntries.length === 0}
+          onClick={() => setShowClearDayModal(true)}
+          className="w-full bg-white py-3 px-4 rounded-[18px] shadow-sm border border-red-100 text-sm font-medium text-red-600 hover:bg-red-50 active:bg-red-100 transition-colors flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <Trash2 size={16} />
+          <span>Limpar Dia</span>
+        </button>
+      </div>
+
       <div className="fixed bottom-[85px] right-5 z-40 flex flex-col items-end gap-3 pb-safe">
         {showFabMenu && <div className="fixed inset-0 z-30 bg-black/5" onClick={() => setShowFabMenu(false)}></div>}
         <div className={`flex flex-col items-end gap-3 z-40 transition-all duration-300 origin-bottom ${showFabMenu ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-10 scale-90 pointer-events-none'}`}>
-            <button onClick={() => { setEditingWaterEntry(null); setWaterAmount(''); setShowWaterModal(true); setShowFabMenu(false); }} className="flex items-center gap-3 bg-white text-cyan-600 pl-4 pr-3 py-2.5 rounded-[20px] shadow-[0_4px_20px_rgba(0,0,0,0.15)] font-medium hover:bg-slate-50 transition-colors border border-slate-100 active:scale-95"><span className="text-sm">Registrar Água</span><div className="bg-cyan-100 p-2 rounded-full"><Droplet size={18} className="fill-cyan-500" /></div></button>
+            <button onClick={() => { setEditingWaterEntry(null); setWaterAmount(''); setWaterName(''); setShowWaterModal(true); setShowFabMenu(false); }} className="flex items-center gap-3 bg-white text-cyan-600 pl-4 pr-3 py-2.5 rounded-[20px] shadow-[0_4px_20px_rgba(0,0,0,0.15)] font-medium hover:bg-slate-50 transition-colors border border-slate-100 active:scale-95"><span className="text-sm">Registrar Água</span><div className="bg-cyan-100 p-2 rounded-full"><Droplet size={18} className="fill-cyan-500" /></div></button>
             <button onClick={() => { setShowAddModal(true); setShowFabMenu(false); }} className="flex items-center gap-3 bg-white text-md-primary pl-4 pr-3 py-2.5 rounded-[20px] shadow-[0_4px_20px_rgba(0,0,0,0.15)] font-medium hover:bg-slate-50 transition-colors border border-slate-100 active:scale-95"><span className="text-sm">Registrar Alimento</span><div className="bg-md-primary/10 p-2 rounded-full"><Utensils size={18} /></div></button>
         </div>
         <button onClick={() => setShowFabMenu(!showFabMenu)} className="z-40 bg-md-primary text-white w-14 h-14 rounded-[16px] shadow-[0_4px_20px_rgba(56,106,32,0.4)] flex items-center justify-center hover:bg-opacity-90 transition-transform active:scale-95">
@@ -348,12 +390,15 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
                 <p className="text-xs font-medium text-slate-500 ml-1 mb-2">Opções rápidas</p>
                 <div className="flex flex-wrap gap-2">
                   {waterPresets.map((preset) => {
-                    const isSelected = String(waterAmount) === String(preset.amount);
+                    const isSelected = String(waterAmount) === String(preset.amount) && waterName === preset.label;
                     return (
                       <button
                         key={preset.id}
                         type="button"
-                        onClick={() => setWaterAmount(String(preset.amount))}
+                        onClick={() => {
+                          setWaterAmount(String(preset.amount));
+                          setWaterName(preset.label);
+                        }}
                         className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                           isSelected
                             ? 'bg-cyan-50 border-cyan-500 text-cyan-700'
@@ -369,7 +414,7 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
             )}
             <div className="mb-6">
               <label className="text-xs font-medium text-slate-500 ml-1">Quantidade (ml)</label>
-              <ClearableInput type="number" allowDecimal={false} label="Quantidade (ml)" step="any" min="1" placeholder="Ex: 250" value={waterAmount} onChange={e=>setWaterAmount(e.target.value)} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-cyan-500 px-4 py-3 outline-none rounded-t-md text-lg" required />
+              <ClearableInput type="number" allowDecimal={false} label="Quantidade (ml)" step="any" min="1" placeholder="Ex: 250" value={waterAmount} onChange={e => { setWaterAmount(e.target.value); setWaterName(''); }} className="w-full mt-1 bg-slate-50 border-b-2 border-slate-300 focus:border-cyan-500 px-4 py-3 outline-none rounded-t-md text-lg" required />
             </div>
             <div className="flex gap-3 mt-2">
                <button type="button" onClick={closeWaterModal} className="flex-1 py-3.5 bg-slate-100 text-slate-700 font-medium rounded-full hover:bg-slate-200 transition">Cancelar</button>
@@ -488,6 +533,36 @@ export default function DiaryTab({ selectedDate, setSelectedDate }) {
           onClose={() => setShowCopyDayModal(false)}
           onConfirmCopy={handleCopyDay}
         />
+      )}
+
+      {showClearDayModal && (
+        <div
+          onClick={(e) => { if (e.target === e.currentTarget) setShowClearDayModal(false); }}
+          className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div className="bg-white w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-6 pb-safe shadow-2xl animate-slide-up">
+            <h3 className="text-lg font-semibold text-slate-800 mb-2">Limpar Dia?</h3>
+            <p className="text-sm text-slate-500 mb-6">
+              Tem certeza que deseja apagar todos os registros ({mealEntries.length} {mealEntries.length === 1 ? 'item' : 'itens'}) de <strong className="text-slate-700">{getLabel()}</strong>? Esta ação não pode ser desfeita.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowClearDayModal(false)}
+                className="flex-1 py-3.5 bg-slate-100 text-slate-700 font-medium rounded-full hover:bg-slate-200 transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmClearDay}
+                className="flex-1 py-3.5 bg-red-600 text-white font-medium rounded-full shadow-md hover:bg-red-700 transition"
+              >
+                Limpar Tudo
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -2,6 +2,8 @@
     "name": "macro-tracker",
     "private": true,
     "version": "1.0.0",
+    "author": "Gabriel Santos de Mello",
+    "license": "GPL-3.0",
     "type": "module",
     "scripts": {
         "dev": "vite",

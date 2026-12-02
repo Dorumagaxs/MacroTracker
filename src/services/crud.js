@@ -27,11 +27,12 @@ export async function recalculateDailyTotal(date_id) {
   await db.daily_logs.put({ date_id, total_calories, total_protein, total_fat, total_carbs, total_water });
 }
 
-export async function addWaterEntry(amount, dateObj) {
+export async function addWaterEntry(amount, dateObj, name = '') {
   const date_id = formatDateId(dateObj);
+  const trimmedName = name ? name.trim() : '';
   await db.meal_entries.add({
-    id: crypto.randomUUID(), date_id, meal_name: 'Água', food_name: 'Copo de Água', is_custom: true, is_water: true,
-    qty_consumed: Number(amount), serving_unit: 'ml', calories: 0,
+    id: crypto.randomUUID(), date_id, meal_name: 'Água', food_name: trimmedName, is_custom: true, is_water: true,
+    is_preset_water: Boolean(trimmedName), qty_consumed: Number(amount), serving_unit: 'ml', calories: 0,
     macros: { protein: 0, fat: 0, carbs: 0 }, water: Number(amount), created_at: Date.now()
   });
   await recalculateDailyTotal(date_id);
@@ -117,11 +118,14 @@ export async function updateCustomEntry(entryId, meal_name, calories, protein, f
   await recalculateDailyTotal(date_id);
 }
 
-export async function updateWaterEntry(entryId, amount, date_id) {
+export async function updateWaterEntry(entryId, amount, date_id, name = '') {
   const val = Number(amount);
+  const trimmedName = name ? name.trim() : '';
   await db.meal_entries.update(entryId, {
     qty_consumed: val,
-    water: val
+    water: val,
+    food_name: trimmedName,
+    is_preset_water: Boolean(trimmedName)
   });
   await recalculateDailyTotal(date_id);
 }
@@ -148,6 +152,12 @@ export async function copyDayEntries(sourceDateId, targetDateId) {
   await db.meal_entries.bulkAdd(clones);
   await recalculateDailyTotal(targetDateId);
   return clones.length;
+}
+
+export async function clearDayEntries(date_id) {
+  if (!date_id) return;
+  await db.meal_entries.where({ date_id }).delete();
+  await recalculateDailyTotal(date_id);
 }
 
 export async function deleteEntry(id, date_id) { await db.meal_entries.delete(id); await recalculateDailyTotal(date_id); }
