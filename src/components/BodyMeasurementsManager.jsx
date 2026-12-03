@@ -509,8 +509,8 @@ export default function BodyMeasurementsManager() {
                   dataKey="value"
                   stroke="#386a20"
                   strokeWidth={3}
-                  dot={{ r: 4, fill: '#386a20', stroke: '#ffffff', strokeWidth: 2 }}
-                  activeDot={{ r: 6 }}
+                  dot={{ r: 4, fill: '#386a20', stroke: 'none' }}
+                  activeDot={{ r: 6, fill: '#386a20', stroke: 'none' }}
                 />
               </ComposedChart>
             </ResponsiveContainer>
